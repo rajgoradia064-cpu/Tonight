@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tonight</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Tonight picks one film or show from your time, mood and company. You get one re-roll a night, then rate it. Also known as a what-to-watch picker.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Inter:wght@400;600&display=swap">
+<style>
+/* layout: tabs, then choices or one poster card, then the watched shelf */
+:root{--bg:#f1f0f8;--card:#fff;--fg:#17142b;--mute:#5d5a78;--line:#d6d3ea;--accent:#5a35d6;--on:#fff;--gold:#ffcc33;--ink:#17142b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e0c1a;--card:#1a1730;--fg:#f2f0ff;--mute:#aaa6c9;--line:#353058;--accent:#a88bff;--on:#0e0c1a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e0c1a;--card:#1a1730;--fg:#f2f0ff;--mute:#aaa6c9;--line:#353058;--accent:#a88bff;--on:#0e0c1a;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 Inter,system-ui,sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:440px;margin:0 auto;padding-block:24px 40px;display:grid;gap:18px}
+h1,h2,h3{font-family:'Bricolage Grotesque',system-ui,sans-serif;margin:0;line-height:1.05;text-wrap:balance}
+h1{font-size:42px;font-weight:800}h2{font-size:32px;font-weight:800}h3{font-size:19px}
+p{margin:0}.mute{color:var(--mute)}[hidden]{display:none!important}
+section,#filters,#rate{display:grid;gap:14px;min-width:0}
+fieldset{border:0;margin:0;padding:0;min-width:0}legend{font-weight:600;margin-bottom:8px;padding:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+button,input{font:inherit;color:var(--fg);background:var(--card);border:1.5px solid var(--line);border-radius:999px;padding:9px 15px}
+button{cursor:pointer}input{width:100%;box-sizing:border-box}
+button[aria-pressed="true"],.go{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}
+.go{padding:14px;font-size:17px;border-radius:14px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.ticket{background:var(--card);border-radius:22px;overflow:hidden;box-shadow:0 14px 40px rgb(20 10 70/.18)}
+.poster{aspect-ratio:2/3;max-width:100%;display:flex;align-items:flex-end;padding:22px;box-sizing:border-box;color:#fff;background:linear-gradient(160deg,hsl(var(--h) 65% 42%),hsl(calc(var(--h) + 60) 60% 14%))}
+.poster.plain{aspect-ratio:4/3}
+img.poster{display:block;width:100%;padding:0;object-fit:cover}
+.band{background:var(--gold);color:var(--ink);padding:14px 20px}
+.body{padding:20px;display:grid;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>button{flex:1 1 140px}
+.item{background:var(--card);border-radius:14px;padding:14px;display:grid;gap:8px}
+a{color:var(--accent)}summary{cursor:pointer}footer{font-size:12px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Tonight</h1><p class="mute">One pick. One re-roll. Then press play.</p></header>
+<nav class="chips"><button id="tabPick" aria-pressed="true">Tonight</button><button id="tabSeen" aria-pressed="false">Watched</button></nav>
+<section id="pickView">
+<div id="rate" class="item" hidden></div>
+<div id="filters"></div>
+<button class="go" id="go">Pick for me</button>
+<div id="out" aria-live="polite"></div>
+<details><summary>Your apps</summary><div class="chips" id="apps" style="margin-top:10px"></div></details>
+</section>
+<section id="seenView" hidden><input id="q" type="search" placeholder="Search what you've watched" aria-label="Search watched"><div id="list" style="display:grid;gap:10px"></div></section>
+<footer class="mute" id="note">Starter list. Streaming apps can change, so check before you plan a night around one.</footer>
+</main>
+<script>
+const APPS=["Netflix","Prime","Hotstar","SonyLIV","ZEE5"];
+// name|language|length(s=~30m,h=~1h,f=film)|moods(l,t,x,c)|family ok|app ('' = check)|why|genre
+const T=`Panchayat|Hindi|s|lc|1||Small-town humour that never rushes|Prime|Comedy drama
+Gullak|Hindi|s|cl|1||A family's small fights, told warmly|SonyLIV|Family drama
+Maamla Legal Hai|Hindi|s|l|0||Courtroom chaos played for laughs|Netflix|Legal comedy
+Mismatched|Hindi|s|c|0||Easy campus romance|Netflix|Romantic comedy
+Masaba Masaba|Hindi|s|lc|0||Quick, glossy and self-aware|Netflix|Comedy drama
+Sunflower|Hindi|s|lx|0||A murder mystery with a comic lead|ZEE5|Mystery comedy
+Never Have I Ever|English|s|lc|0||Sharp teen comedy|Netflix|Teen comedy
+The Marvelous Mrs. Maisel|English|h|l|0||Fast talk and stand-up|Prime|Comedy drama
+Scam 1992|Hindi|h|tx|0||A market scam told like a thriller|SonyLIV|Financial thriller
+Rocket Boys|Hindi|h|t|1||The scientists behind India's big bets|SonyLIV|Historical drama
+Maharani|Hindi|h|tx|0||Political power games|SonyLIV|Political drama
+The Family Man|Hindi|h|xl|0||Spy work plus home trouble|Prime|Spy thriller
+Farzi|Hindi|h|x|0||A counterfeiting cat and mouse|Prime|Crime thriller
+Paatal Lok|Hindi|h|xt|0||A dark, gripping investigation|Prime|Crime thriller
+Delhi Crime|Hindi|h|xt|0||A tense police procedural|Netflix|Police drama
+Kohrra|Hindi|h|x|0||A slow-burn mystery|Netflix|Mystery
+Special Ops|Hindi|h|x|0||A long hunt for one man|Hotstar|Spy thriller
+Aarya|Hindi|h|x|0||A mother pulled into the family trade|Hotstar|Crime drama
+Criminal Justice|Hindi|h|xt|0||A courtroom case with real stakes|Hotstar|Legal thriller
+Black Mirror|English|h|tx|0||One unsettling idea per episode|Netflix|Sci-fi anthology
+Wednesday|English|h|xl|1||Gothic mystery with dry wit|Netflix|Mystery comedy
+The Boys|English|h|x|0||Superheroes gone very wrong|Prime|Superhero satire
+Monica, O My Darling|Hindi|f|xl|0||A playful crime caper|Netflix|Crime comedy
+Kathal|Hindi|f|lt|1||A satire about two missing jackfruits|Netflix|Satire
+Sirf Ek Bandaa Kaafi Hai|Hindi|f|t|0||One lawyer, one hard case|ZEE5|Courtroom drama
+Mrs.|Hindi|f|t|1||A quiet, pointed home drama|ZEE5|Family drama
+Andaz Apna Apna|Hindi|f|l|1||Pure silliness with endless lines||Comedy
+Hera Pheri|Hindi|f|l|1||Confusion piled on confusion||Comedy
+Stree|Hindi|f|lx|0||Horror comedy, if you liked Bhool Bhulaiyaa||Horror comedy
+Chupke Chupke|Hindi|f|lc|1||A gentle prank that keeps growing||Family comedy
+3 Idiots|Hindi|f|lc|1||A dependable rewatch||Comedy drama
+Zindagi Na Milegi Dobara|Hindi|f|c|1||A road trip with friends||Road trip drama
+Piku|Hindi|f|cl|1||A bickering father and daughter||Family comedy
+Badhaai Ho|Hindi|f|lc|1||An awkward family surprise||Family comedy
+Andhadhun|Hindi|f|x|0||Twists you will not call||Crime thriller
+Drishyam|Hindi|f|xt|1||A family against a police hunt||Crime thriller
+Tumbbad|Hindi|f|x|0||Folk horror with a great look||Folk horror
+Knives Out|English|f|xl|1||A witty whodunit||Whodunit
+The Intern|English|f|c|1||Warm office comfort||Comedy drama
+Paddington 2|English|f|cl|1||Kind, funny and short on stress||Family comedy
+Inception|English|f|tx|1||A puzzle worth your full attention||Sci-fi thriller
+Chhello Divas|Gujrati|f|lc|0||College friends being college friends||Buddy comedy
+Bey Yaar|Gujrati|f|lt|1||Two friends and one risky plan||Comedy drama
+Kevi Rite Jaish|Gujrati|f|l|1||The dream of getting to America||Adventure comedy
+Love Ni Bhavai|Gujrati|f|c|1||A breezy romance||Romantic comedy
+Chaal Jeevi Laiye|Gujrati|f|cl|1||A father and son on a trip||Comedy drama
+Hellaro|Gujrati|f|t|1||Women finding freedom through garba||Period drama
+Vash|Gujrati|f|x|0||A tight supernatural thriller||Supernatural thriller`.split("\n").map(r=>{const[n,lang,len,m,fam,,why,app,genre]=r.split("|");return{n,lang,len,m,fam:fam==="1",why,app:app||"",genre}});
+const OPT={time:[["s","30 min"],["h","1 hour"],["f","A film"]],mood:[["l","Laugh"],["t","Think"],["x","Thrill"],["c","Comfort"]],who:[["solo","Solo"],["friends","Friends"],["family","Family"]],lang:[["any","Any"],["Hindi","Hindi"],["English","English"],["Gujrati","Gujarati"]]};
+const LABEL={time:"How long?",mood:"Mood?",who:"Who's watching?",lang:"Language"};
+const RATES=["Loved","Okay","Dropped"], WAIT=25*60*1000;
+let S={f:{time:"s",mood:"l",who:"solo",lang:"any"},apps:APPS.slice(),rated:{},night:null},INFO={},asking=false;
+try{S=Object.assign(S,JSON.parse(localStorage.getItem("tonight")||"{}"))}catch(e){}
+if(S.night&&(!T.some(t=>t.n===S.night.n)||S.rated[S.night.n]))S.night=null;
+if(S.night&&!S.night.at)S.night.at=0;
+const save=()=>{try{localStorage.setItem("tonight",JSON.stringify(S))}catch(e){}};
+const $=id=>document.getElementById(id);
+function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+function btn(text,fn,cls,on){const b=el("button",text,cls);b.type="button";b.onclick=fn;if(on!==undefined)b.setAttribute("aria-pressed",on);return b}
+const pretty=l=>l==="Gujrati"?"Gujarati":l;
+const appsFor=t=>{const i=INFO[t.n];return i&&i.apps&&i.apps.length?i.apps:(t.app?[t.app]:[])};
+const elsewhere=t=>{const i=INFO[t.n];return !!(i&&i.apps&&!i.apps.length&&i.elsewhere)};
+
+function controls(){
+ $("filters").replaceChildren(...Object.keys(OPT).map(k=>{const fs=el("fieldset"),c=el("div","","chips");fs.append(el("legend",LABEL[k]),c);
+  OPT[k].forEach(([v,t])=>c.append(btn(t,()=>{S.f[k]=v;save();controls()},"",S.f[k]===v)));return fs}));
+ $("apps").replaceChildren(...APPS.map(a=>btn(a,()=>{S.apps=S.apps.includes(a)?S.apps.filter(x=>x!==a):[...S.apps,a];save();controls()},"",S.apps.includes(a))));
+}
+function choose(skip){
+ const f=S.f,base=T.filter(t=>t.n!==skip&&!S.rated[t.n]&&!elsewhere(t)&&(f.lang==="any"||t.lang===f.lang)&&(f.who!=="family"||t.fam)&&(!appsFor(t).length||appsFor(t).some(a=>S.apps.includes(a))));
+ const steps=[[t=>t.len===f.time&&t.m.includes(f.mood),""],[t=>t.m.includes(f.mood),"Nothing matched that length, so this one is a different length."],[t=>t.len===f.time,"Nothing matched that mood, so this is the closest on length."]];
+ for(const[test,note]of steps){const p=base.filter(test);if(p.length){
+  const liked=T.filter(t=>S.rated[t.n]==="Loved");
+  const w=p.flatMap(t=>liked.some(l=>l.lang===t.lang&&[...l.m].some(c=>t.m.includes(c)))?[t,t]:[t]);
+  return{n:w[Math.random()*w.length|0].n,note}}}
+ return null;
+}
+function setPick(c,rerolled){S.night={n:c.n,note:c.note,rerolled,at:Date.now()};asking=false;save();render()}
+function rate(n,v,seenBefore){
+ S.rated[n]=v;const used=S.night&&S.night.rerolled;S.night=null;asking=false;save();
+ if(seenBefore){const c=choose(n);if(c){setPick(c,used);return}}
+ render();
+ if(!seenBefore)$("out").replaceChildren(el("p",`Saved ${n} to Watched. Your next pick is unlocked.`,"item"));
+}
+function poster(t){
+ const i=INFO[t.n];
+ if(i&&i.poster){const m=el("img","","poster");m.src=i.poster;m.alt="Poster of "+t.n;return m}
+ const d=el("div","","poster plain");d.style.setProperty("--h",[...t.n].reduce((a,c)=>a+c.charCodeAt(0)*7,0)%360);d.append(el("h2",t.n));return d;
+}
+function share(t,b){
+ const text=`Tonight picked ${t.n} for me (${t.genre}).`,url=location.protocol==="https:"&&location.hostname.endsWith("github.io")?location.href:"";
+ const copy=()=>navigator.clipboard.writeText((text+" "+url).trim()).then(()=>b.textContent="Copied",()=>{b.after(el("p",(text+" "+url).trim()))});
+ if(navigator.share)navigator.share({text,url:url||undefined}).catch(e=>{if(e.name!=="AbortError")copy()});else copy();
+}
+function ratingButtons(fn){const c=el("div","","row");RATES.forEach(v=>c.append(btn(v,()=>fn(v))));return c}
+function card(){
+ const n=S.night,t=T.find(x=>x.n===n.n),i=INFO[t.n]||{};
+ const box=el("div","","ticket"),body=el("div","","body"),band=el("div","","band");
+ band.append(el("p",[i.genres||t.genre,pretty(t.lang),{s:"About 30 min an episode",h:"About an hour an episode",f:"Film"}[t.len]].join(" · ")));
+ box.append(poster(t),band,body);
+ if(i.poster)body.append(el("h2",t.n));
+ body.append(el("p",i.overview||t.why));
+ if(i.director)body.append(el("p",(t.len==="f"?"Director: ":"Created by: ")+i.director));
+ if(i.cast)body.append(el("p","Starring: "+i.cast));
+ const apps=appsFor(t);
+ if(apps.length)body.append(el("p","On "+apps.join(", "),"mute"));
+ else{const a=el("a","Check where it's streaming");a.href="https://www.justwatch.com/in/search?q="+encodeURIComponent(t.n);a.target="_blank";a.rel="noopener";body.append(a)}
+ if(n.note)body.append(el("p",n.note,"mute"));
+ if(asking){
+  body.append(el("h3",asking==="seen"?"You've seen it. How was it?":"How was it?"),ratingButtons(v=>rate(t.n,v,asking==="seen")),btn("Back",()=>{asking=false;render()}));
+ }else{
+  const r=el("div","","row"),re=btn(n.rerolled?"Re-roll used":"Re-roll once",()=>{const c=choose(n.n);if(c)setPick(c,true);else body.append(el("p","Nothing else matches these choices."))});
+  re.disabled=!!n.rerolled;
+  r.append(re,btn("Already watched",()=>{asking="seen";render()}));
+  const r2=el("div","","row"),sh=btn("Share",()=>share(t,sh));
+  r2.append(btn("Watched it",()=>{asking="done";render()},"go"),sh);
+  body.append(r,r2);
+ }
+ return box;
+}
+function prompt25(){
+ const n=S.night,r=$("rate");
+ r.hidden=!(n&&!asking&&Date.now()-n.at>=WAIT);
+ if(r.hidden)return;
+ r.replaceChildren(el("h3",`Did you watch ${n.n}?`),el("p","Rate it to unlock your next pick.","mute"),ratingButtons(v=>rate(n.n,v,false)),
+  btn("Not yet",()=>{n.at=Date.now();save();render()}),btn("I didn't watch it, drop this pick",()=>{S.night=null;save();render()}));
+}
+function seen(){
+ const q=$("q").value.trim().toLowerCase(),names=Object.keys(S.rated).reverse();
+ $("tabSeen").textContent=`Watched (${names.length})`;
+ const hit=names.filter(n=>n.toLowerCase().includes(q));
+ $("list").replaceChildren(...hit.map(n=>{const d=el("div","","item"),c=el("div","","chips");
+  RATES.forEach(v=>c.append(btn(v,()=>{S.rated[n]=v;save();seen()},"",S.rated[n]===v)));
+  c.append(btn("Remove",()=>{delete S.rated[n];save();seen()}));d.append(el("h3",n),c);return d}));
+ if(!hit.length)$("list").append(el("p",names.length?"No match.":"Nothing yet. Rate a pick and it shows up here.","mute"));
+}
+function render(){
+ const has=!!S.night;
+ $("filters").hidden=$("go").hidden=has;
+ $("out").replaceChildren(...(has?[card()]:[]));
+ prompt25();seen();
+}
+function tab(s){$("pickView").hidden=s;$("seenView").hidden=!s;$("tabPick").setAttribute("aria-pressed",!s);$("tabSeen").setAttribute("aria-pressed",s)}
+$("tabPick").onclick=()=>tab(false);$("tabSeen").onclick=()=>tab(true);$("q").oninput=seen;
+$("go").onclick=()=>{const c=choose();if(c)setPick(c,false);else $("out").replaceChildren(el("p","Nothing matches. Try another language or turn on more apps.","item"))};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)prompt25()});
+controls();render();
+if(location.hostname.endsWith("github.io"))fetch("data.json").then(r=>r.json()).then(d=>{INFO=d;$("note").textContent="This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming data by JustWatch.";render()}).catch(()=>{});
+</script>
+</body>
+</html>
