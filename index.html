@@ -102,12 +102,13 @@ Love Ni Bhavai|Gujrati|f|c|1||A breezy romance||Romantic comedy
 Chaal Jeevi Laiye|Gujrati|f|cl|1||A father and son on a trip||Comedy drama
 Hellaro|Gujrati|f|t|1||Women finding freedom through garba||Period drama
 Vash|Gujrati|f|x|0||A tight supernatural thriller||Supernatural thriller`.split("\n").map(r=>{const[n,lang,len,m,fam,,why,app,genre]=r.split("|");return{n,lang,len,m,fam:fam==="1",why,app:app||"",genre}});
-const OPT={time:[["s","30 min"],["h","1 hour"],["f","A film"]],mood:[["l","Laugh"],["t","Think"],["x","Thrill"],["c","Comfort"]],who:[["solo","Solo"],["friends","Friends"],["family","Family"]],lang:[["any","Any"],["Hindi","Hindi"],["English","English"],["Gujrati","Gujarati"]]};
-const LABEL={time:"How long?",mood:"Mood?",who:"Who's watching?",lang:"Language"};
+const OPT={time:[["s","30 min"],["h","1 hour"],["f","A film"]],mood:[["l","Laugh"],["t","Think"],["x","Thrill"],["c","Comfort"]],who:[["solo","Solo"],["friends","Friends"],["family","Family"]],lang:[["any","Any"],["Hindi","Hindi"],["English","English"],["Gujrati","Gujarati"]],list:[["all","Everything"],["mine","My picks"]]};
+const LABEL={time:"How long?",mood:"Mood?",who:"Who's watching?",lang:"Language",list:"Pick from"};
 const RATES=["Loved","Okay","Dropped"], WAIT=25*60*1000;
 let S={f:{time:"s",mood:"l",who:"solo",lang:"any"},apps:APPS.slice(),rated:{},night:null},INFO={},asking=false;
 try{S=Object.assign(S,JSON.parse(localStorage.getItem("tonight")||"{}"))}catch(e){}
-if(S.night&&(!T.some(t=>t.n===S.night.n)||S.rated[S.night.n]))S.night=null;
+if(!S.f.list)S.f.list="all";
+if(S.night&&((!S.night.t&&!T.some(t=>t.n===S.night.n))||S.rated[S.night.n]))S.night=null;
 if(S.night&&!S.night.at)S.night.at=0;
 const save=()=>{try{localStorage.setItem("tonight",JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
@@ -123,7 +124,7 @@ function controls(){
  $("apps").replaceChildren(...APPS.map(a=>btn(a,()=>{S.apps=S.apps.includes(a)?S.apps.filter(x=>x!==a):[...S.apps,a];save();controls()},"",S.apps.includes(a))));
 }
 function choose(skip){
- const f=S.f,base=T.filter(t=>t.n!==skip&&!S.rated[t.n]&&!elsewhere(t)&&(f.lang==="any"||t.lang===f.lang)&&(f.who!=="family"||t.fam)&&(!appsFor(t).length||appsFor(t).some(a=>S.apps.includes(a))));
+ const f=S.f,base=T.filter(t=>t.n!==skip&&!S.rated[t.n]&&!elsewhere(t)&&(f.list!=="mine"||!t.auto)&&(f.lang==="any"||t.lang===f.lang)&&(f.who!=="family"||t.fam)&&(!appsFor(t).length||appsFor(t).some(a=>S.apps.includes(a))));
  const steps=[[t=>t.len===f.time&&t.m.includes(f.mood),""],[t=>t.m.includes(f.mood),"Nothing matched that length, so this one is a different length."],[t=>t.len===f.time,"Nothing matched that mood, so this is the closest on length."]];
  for(const[test,note]of steps){const p=base.filter(test);if(p.length){
   const liked=T.filter(t=>S.rated[t.n]==="Loved");
@@ -131,7 +132,7 @@ function choose(skip){
   return{n:w[Math.random()*w.length|0].n,note}}}
  return null;
 }
-function setPick(c,rerolled){S.night={n:c.n,note:c.note,rerolled,at:Date.now()};asking=false;save();render()}
+function setPick(c,rerolled){S.night={n:c.n,note:c.note,rerolled,at:Date.now(),t:T.find(x=>x.n===c.n),i:INFO[c.n]};asking=false;save();render()}
 function rate(n,v,seenBefore){
  S.rated[n]=v;const used=S.night&&S.night.rerolled;S.night=null;asking=false;save();
  if(seenBefore){const c=choose(n);if(c){setPick(c,used);return}}
@@ -150,7 +151,7 @@ function share(t,b){
 }
 function ratingButtons(fn){const c=el("div","","row");RATES.forEach(v=>c.append(btn(v,()=>fn(v))));return c}
 function card(){
- const n=S.night,t=T.find(x=>x.n===n.n),i=INFO[t.n]||{};
+ const n=S.night,t=T.find(x=>x.n===n.n)||n.t,i=INFO[t.n]||n.i||{};if(!INFO[t.n]&&n.i)INFO[t.n]=n.i;
  const box=el("div","","ticket"),body=el("div","","body"),band=el("div","","band");
  band.append(el("p",[i.genres||t.genre,pretty(t.lang),{s:"About 30 min an episode",h:"About an hour an episode",f:"Film"}[t.len]].join(" · ")));
  box.append(poster(t),band,body);
@@ -201,7 +202,7 @@ $("tabPick").onclick=()=>tab(false);$("tabSeen").onclick=()=>tab(true);$("q").on
 $("go").onclick=()=>{const c=choose();if(c)setPick(c,false);else $("out").replaceChildren(el("p","Nothing matches. Try another language or turn on more apps.","item"))};
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)prompt25()});
 controls();render();
-if(location.hostname.endsWith("github.io"))fetch("data.json").then(r=>r.json()).then(d=>{INFO=d;$("note").textContent="This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming data by JustWatch.";render()}).catch(()=>{});
+if(location.hostname.endsWith("github.io"))fetch("data.json",{cache:"no-cache"}).then(r=>r.json()).then(d=>{INFO=d;for(const[n,x]of Object.entries(d))if(x.auto&&!T.some(t=>t.n===n))T.push({n,lang:x.lang,len:x.len,m:x.m,fam:x.fam,why:x.genres,app:"",genre:x.genres,auto:true});$("note").textContent="This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming data by JustWatch.";render()}).catch(()=>{});
 </script>
 </body>
 </html>
